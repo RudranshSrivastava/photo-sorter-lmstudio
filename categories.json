@@ -1,0 +1,93 @@
+[
+  {
+    "key": "people",
+    "kind": "photo",
+    "label": "People",
+    "emoji": "👥",
+    "rule": "People"
+  },
+  {
+    "key": "food",
+    "kind": "photo",
+    "label": "Food",
+    "emoji": "🍽",
+    "rule": "Food"
+  },
+  {
+    "key": "travel",
+    "kind": "photo",
+    "label": "Nature",
+    "emoji": "🌿",
+    "rule": "Nature"
+  },
+  {
+    "key": "pets",
+    "kind": "photo",
+    "label": "Animals",
+    "emoji": "🐾",
+    "rule": "Animals"
+  },
+  {
+    "key": "docs",
+    "kind": "photo",
+    "label": "Documents",
+    "emoji": "📄",
+    "rule": "Documents"
+  },
+  {
+    "key": "screenshots",
+    "kind": "photo",
+    "label": "Screenshots",
+    "emoji": "📱",
+    "rule": "Screenshots"
+  },
+  {
+    "key": "vehicles",
+    "kind": "photo",
+    "label": "Vehicles",
+    "emoji": "🚗",
+    "rule": "Vehicles"
+  },
+  {
+    "key": "home",
+    "kind": "photo",
+    "label": "Things",
+    "emoji": "📦",
+    "rule": "Things"
+  },
+  {
+    "key": "memes",
+    "kind": "photo",
+    "label": "Memes",
+    "emoji": "😄",
+    "rule": "Memes"
+  },
+  {
+    "key": "vtalk",
+    "kind": "video",
+    "label": "Talking & selfie videos",
+    "emoji": "🎤",
+    "rule": "Talking & selfie videos"
+  },
+  {
+    "key": "vtravel",
+    "kind": "video",
+    "label": "Travel clips",
+    "emoji": "🌍",
+    "rule": "Travel clips"
+  },
+  {
+    "key": "vscreen",
+    "kind": "video",
+    "label": "Screen recordings",
+    "emoji": "🖥",
+    "rule": "Screen recordings"
+  },
+  {
+    "key": "vclips",
+    "kind": "video",
+    "label": "Everyday clips",
+    "emoji": "🎬",
+    "rule": "Everyday clips"
+  }
+]
