@@ -18,17 +18,25 @@ class BackendUnavailable(RuntimeError):
     pass
 
 
-def _image_url(image):
+class EmptyAnswer(BackendUnavailable):
+    """A completed request without a final answer."""
+
+
+class RequestRejected(BackendUnavailable):
+    """LM Studio rejected the request parameters."""
+
+
+def _image_url(image, edge=MAX_IMAGE_SIDE):
     image = image.convert("RGB")
-    image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE), Image.Resampling.LANCZOS)
+    image.thumbnail((edge, edge), Image.Resampling.LANCZOS)
     with io.BytesIO() as stream:
         image.save(stream, format="JPEG", quality=88)
         return "data:image/jpeg;base64," + base64.b64encode(stream.getvalue()).decode("ascii")
 
 
-def _read_image_url(path):
+def _read_image_url(path, edge=MAX_IMAGE_SIDE):
     with Image.open(path) as original:
-        return _image_url(ImageOps.exif_transpose(original))
+        return _image_url(ImageOps.exif_transpose(original), edge)
 
 
 class LocalAPI:
@@ -51,6 +59,8 @@ class LocalAPI:
                 decoded = json.loads(content)
             except (ValueError, UnicodeError):
                 decoded = {}
+            if response.status in (400, 422):
+                raise RequestRejected(f"LM Studio rejected the request (HTTP {response.status}).")
             if response.status != 200 or not isinstance(decoded, dict) or not decoded:
                 raise BackendUnavailable(f"LM Studio HTTP {response.status} on port {self.port}.")
             return decoded
@@ -105,31 +115,56 @@ class VisionModel(LocalAPI):
         if not self.model:
             raise BackendUnavailable("Load the selected model in LM Studio and retry.")
         self.identity = {key: info.get(key) for key in ("key", "quantization", "size_bytes", "architecture")}
-        self.identity.update(port=port, prompt_version=1)
+        self.identity.update(port=port, prompt_version=2)
+        self.ask_direct = True
         self.hardware = f"LM Studio · {self.model}"
         self._verify_image_input()
 
     def _complete(self, prompt, urls, *, max_tokens, timeout):
         content = [{"type": "text", "text": prompt}]
         content.extend({"type": "image_url", "image_url": {"url": url}} for url in urls)
-        response = self._request("POST", "/v1/chat/completions", {
+        payload = {
             "model": self.model,
             "temperature": 0,
             "max_tokens": max_tokens,
             "messages": [{"role": "user", "content": content}],
-        }, timeout=timeout)
-        message = ((response.get("choices") or [{}])[0].get("message") or {}).get("content")
-        if not isinstance(message, str) or not message.strip():
-            raise BackendUnavailable("LM Studio did not return text. Check the model's vision runtime and context length.")
-        return message
+        }
+        if self.ask_direct:
+            payload["reasoning_effort"] = "none"
+        try:
+            response = self._request("POST", "/v1/chat/completions", payload, timeout=timeout)
+        except RequestRejected:
+            if not self.ask_direct:
+                raise
+            # Some runtimes reject the optional reasoning control.
+            plain = {k: v for k, v in payload.items() if k != "reasoning_effort"}
+            response = self._request("POST", "/v1/chat/completions", plain, timeout=timeout)
+            self.ask_direct = False
+
+        if response.get("error"):
+            raise BackendUnavailable("LM Studio reported an inference error. Check its server log.")
+        choice = (response.get("choices") or [{}])[0] or {}
+        message = choice.get("message") or {}
+        text = message.get("content")
+        if isinstance(text, list):
+            text = " ".join(part["text"] for part in text if isinstance(part, dict)
+                            and part.get("type") in ("text", "output_text") and isinstance(part.get("text"), str))
+        if isinstance(text, str):
+            text = re.sub(r"<think>.*?(?:</think>|$)", "", text, flags=re.S | re.I).strip()
+            if text:
+                return text
+        reason = choice.get("finish_reason") or "unknown"
+        detail = " No final answer after reasoning." if message.get("reasoning_content") or message.get("reasoning") else ""
+        raise EmptyAnswer(f"LM Studio returned no final text (finish_reason={reason}).{detail}")
 
     def _verify_image_input(self):
         # Use a generated image so checking the backend never requires opening library media.
         with Image.new("RGB", (192, 192), (35, 180, 70)) as image:
-            response = self._complete(
-                "What is the single solid color in this image? Reply with one English color word.",
-                [_image_url(image)], max_tokens=192, timeout=180,
-            )
+            prompt = "What is the single solid color in this image? Reply with one English color word."
+            try:
+                response = self._complete(prompt, [_image_url(image)], max_tokens=192, timeout=180)
+            except EmptyAnswer:
+                response = self._complete(prompt, [_image_url(image)], max_tokens=1024, timeout=180)
         if not re.search(r"\bgreen\b", response, re.IGNORECASE):
             raise BackendUnavailable(f"LM Studio model {self.model!r} did not pass the local image input test.")
 
@@ -138,7 +173,15 @@ class VisionModel(LocalAPI):
         if paths:
             prompt = (f"Choose one category for this {kind}. Respond with only the category key. "
                       "Use _review if unsure. Categories: " + json.dumps(choices, ensure_ascii=False))
-            reply = self._complete(prompt, [_read_image_url(p) for p in paths], max_tokens=512, timeout=180)
+            try:
+                reply = self._complete(prompt, [_read_image_url(p) for p in paths], max_tokens=512, timeout=180)
+            except (EmptyAnswer, RequestRejected):
+                # Reduce visual input and allow more tokens for a final answer.
+                try:
+                    middle = _read_image_url(paths[len(paths) // 2], edge=448)
+                    reply = self._complete(prompt, [middle], max_tokens=1024, timeout=180)
+                except EmptyAnswer as error:
+                    return {"category_id": None, "reason": f"{error} Retried with one smaller image."}
             key = reply.strip().strip('"\x60')
             if key in choices:
                 return {"category_id": key}

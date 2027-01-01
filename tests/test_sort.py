@@ -77,7 +77,16 @@ class LocalSort(unittest.TestCase):
             Image.new("RGB", (200, 200), "red").save(photo)
             original = photo.read_bytes()
             with patch.dict(os.environ, PHOTO_SORTER_RUNTIME=str(root / "state")):
+                # Reload modules that capture runtime paths at import, even if other tests
+                # already imported them. Restore the original module bindings on cleanup.
+                modules = patch.dict(sys.modules)
+                modules.start()
+                self.addCleanup(modules.stop)
+                for name in ("common", "classification", "link_outputs", "server"):
+                    sys.modules.pop(name, None)
                 import server
+                self.assertEqual(Path(server.DATA), root / "state" / "data")
+                self.assertEqual(Path(server.PREDICTIONS), root / "state" / "work" / "predictions.json")
                 args = dict(source=str(source), dest=str(dest), model="missing")
                 with self.assertRaisesRegex(ValueError, "unavailable"):
                     server.sort_all(args)
