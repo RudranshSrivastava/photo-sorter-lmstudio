@@ -1,5 +1,7 @@
 @echo off
 setlocal EnableExtensions DisableDelayedExpansion
+title Photo Sorter - LM Studio
+echo Starting Photo Sorter and checking Python dependencies...
 set "PYTHONUTF8=1"
 pushd "%~dp0" || exit /b 1
 set "CHECK=import sys,PIL,pillow_heif; sys.exit(not sys.version_info >= (3, 10))"
@@ -9,14 +11,9 @@ if defined PHOTO_SORTER_PYTHON (
     goto run
 )
 
-for %%P in (".venv\Scripts\python.exe") do (
-    if exist "%%~P" (
-        "%%~P" -c "%CHECK%" >nul 2>nul
-        if not errorlevel 1 (
-            set "SORTER_PY=%%~P"
-            goto run
-        )
-    )
+if exist ".venv\Scripts\python.exe" (
+    set "SORTER_PY=.venv\Scripts\python.exe"
+    goto run
 )
 
 py -3 -c "%CHECK%" >nul 2>nul
@@ -36,7 +33,7 @@ if not errorlevel 1 (
 goto dependencies
 
 :run
-"%SORTER_PY%" -c "%CHECK%" >nul 2>nul
+"%SORTER_PY%" -c "%CHECK%"
 if errorlevel 1 goto dependencies
 "%SORTER_PY%" scripts\start_windows.py %*
 if errorlevel 1 goto failure

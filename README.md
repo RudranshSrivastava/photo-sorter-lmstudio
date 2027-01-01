@@ -16,7 +16,7 @@ py -3 -m venv .venv
 
 ## Sort a folder
 
-Double-click **Open Photo Sorter.cmd**. Keep the console open while using the dashboard at http://127.0.0.1:8767/. Press Ctrl+C in the console to stop it after the job finishes.
+Double-click **Open Photo Sorter.cmd**. Keep the console open while using the dashboard at the address printed in the console. The launcher uses http://127.0.0.1:8767/ by default and picks a free port if that address is unavailable. Press Ctrl+C in the console to stop it after the job finishes.
 
 The dashboard checks LM Studio for vision models. If none appear, check the server and select **Refresh models**. Choose your source and a separate, dedicated output folder with enough space for copies. Pick a model, optionally edit the categories or try a sample under Advanced, then select **Start sorting**.
 
